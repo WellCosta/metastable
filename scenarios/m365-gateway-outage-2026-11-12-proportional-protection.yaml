@@ -1,0 +1,821 @@
+# IMPROVED HYPOTHESIS: proportional overload protection, compared with
+#   m365-gateway-outage-2026-11-12.yaml                      (baseline B: no protection)
+#   m365-gateway-outage-2026-11-12-adaptive-protection.yaml  (P: acceleration-triggered AIMD)
+# Same outage and the same priority mix as P. Only the controller script differs from P.
+# Controller "Proportional overload protection" on Traffic management:
+#  - enters protective mode on accelerating deterioration (as P);
+#  - sheds a share of ALL traffic equal to (gateway units lost + 1 unit of headroom) / healthy units,
+#    taken from low priority first using the low-priority share it measured while calm, then high;
+#  - keeps tracking lost capacity while degraded; re-admits at most +10%/s after 3 calm seconds.
+# Time scale: 1 simulated second = 15 real minutes; t=0 is 00:00 UTC 12 Nov.
+version: 1
+name: M365 outage + proportional protection
+seed: seed-1
+tickMs: 10
+durationMs: 180000
+nodes:
+  - id: exchange
+    kind: client
+    label: Exchange clients (Outlook, OWA, EAS)
+    x: -200
+    'y': 150
+    client:
+      wave:
+        shape: custom
+        rps: 2600
+        peakRps: 0
+        startMs: 0
+        durationMs: 0
+        points:
+          - - 0
+            - 2600
+          - - 16000
+            - 2500
+          - - 32000
+            - 2700
+          - - 48000
+            - 3100
+          - - 64000
+            - 3900
+          - - 76000
+            - 3900
+          - - 92000
+            - 3000
+          - - 104000
+            - 2600
+          - - 128000
+            - 2800
+          - - 144000
+            - 3200
+          - - 160000
+            - 3900
+          - - 180000
+            - 3500
+      loop: open
+      users: 100
+      thinkMs: 100
+      mix:
+        - name: interactive (Outlook, OWA)
+          weight: 0.6
+          priority: high
+          payloadP50KB: 4
+          payloadP99KB: 64
+        - name: background (sync, EAS polling, delivery)
+          weight: 0.4
+          priority: low
+          payloadP50KB: 4
+          payloadP99KB: 64
+      keys:
+        count: 1000
+        zipfS: 1.1
+      policy:
+        timeoutMs: 2000
+        retry:
+          maxRetries: 3
+          backoff: exponential
+          baseMs: 500
+          maxMs: 4000
+          jitter: full
+          budgetPct: 0
+        breaker:
+          enabled: false
+          errorThreshold: 0.5
+          windowMs: 5000
+          openMs: 5000
+          minRequests: 20
+  - id: teams
+    kind: client
+    label: Teams (failed over 01:07)
+    x: -200
+    'y': 350
+    client:
+      wave:
+        shape: custom
+        rps: 0
+        peakRps: 0
+        startMs: 0
+        durationMs: 0
+        points:
+          - - 0
+            - 0
+          - - 4417
+            - 0
+          - - 4467
+            - 650
+          - - 16000
+            - 625
+          - - 32000
+            - 675
+          - - 48000
+            - 775
+          - - 64000
+            - 975
+          - - 76000
+            - 975
+          - - 92000
+            - 750
+          - - 104000
+            - 650
+          - - 128000
+            - 700
+          - - 144000
+            - 800
+          - - 160000
+            - 975
+          - - 180000
+            - 875
+      loop: open
+      users: 100
+      thinkMs: 100
+      mix:
+        - name: calls and chat
+          weight: 0.5
+          priority: high
+          payloadP50KB: 4
+          payloadP99KB: 64
+        - name: presence and background
+          weight: 0.5
+          priority: low
+          payloadP50KB: 4
+          payloadP99KB: 64
+      keys:
+        count: 1000
+        zipfS: 1.1
+      policy:
+        timeoutMs: 2000
+        retry:
+          maxRetries: 3
+          backoff: exponential
+          baseMs: 500
+          maxMs: 4000
+          jitter: full
+          budgetPct: 0
+        breaker:
+          enabled: false
+          errorThreshold: 0.5
+          windowMs: 5000
+          openMs: 5000
+          minRequests: 20
+  - id: tm
+    kind: lb
+    label: Traffic management
+    x: 100
+    'y': 250
+    lb:
+      algo: rr
+      healthCheckMs: 1000
+  - id: backend
+    kind: service
+    label: M365 workloads
+    x: 700
+    'y': 250
+    hw:
+      size: custom
+      cores: 64
+      memoryMB: 65536
+      workerSlots: 4000
+    service:
+      cpuCostMs: 1
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 10000
+      baseMemMB: 1024
+      restartMs: 10000
+      bulkhead: 0
+  - id: gw-1
+    kind: service
+    label: Gateway unit 1
+    x: 400
+    'y': -20
+    hw:
+      size: custom
+      cores: 5
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-2
+    kind: service
+    label: Gateway unit 2
+    x: 400
+    'y': 70
+    hw:
+      size: custom
+      cores: 6
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-3
+    kind: service
+    label: Gateway unit 3
+    x: 400
+    'y': 160
+    hw:
+      size: custom
+      cores: 6
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-4
+    kind: service
+    label: Gateway unit 4
+    x: 400
+    'y': 250
+    hw:
+      size: custom
+      cores: 7
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-5
+    kind: service
+    label: Gateway unit 5
+    x: 400
+    'y': 340
+    hw:
+      size: custom
+      cores: 7
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-6
+    kind: service
+    label: Gateway unit 6
+    x: 400
+    'y': 430
+    hw:
+      size: custom
+      cores: 7
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+  - id: gw-7
+    kind: service
+    label: Gateway unit 7 (maintenance)
+    x: 400
+    'y': 520
+    hw:
+      size: custom
+      cores: 5
+      memoryMB: 4096
+      workerSlots: 256
+    service:
+      cpuCostMs: 4
+      cpuModel: constant
+      cpuPerKB: 0
+      slowK: 8
+      maxQueue: 256
+      baseMemMB: 512
+      restartMs: 3000
+      bulkhead: 0
+edges:
+  - id: e-exch-tm
+    source: exchange
+    target: tm
+    latencyMs: 20
+    latencyP99Ms: 80
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-teams-tm
+    source: teams
+    target: tm
+    latencyMs: 20
+    latencyP99Ms: 80
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-1
+    source: tm
+    target: gw-1
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-1-be
+    source: gw-1
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-2
+    source: tm
+    target: gw-2
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-2-be
+    source: gw-2
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-3
+    source: tm
+    target: gw-3
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-3-be
+    source: gw-3
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-4
+    source: tm
+    target: gw-4
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-4-be
+    source: gw-4
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-5
+    source: tm
+    target: gw-5
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-5-be
+    source: gw-5
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-6
+    source: tm
+    target: gw-6
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-6-be
+    source: gw-6
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-tm-gw-7
+    source: tm
+    target: gw-7
+    latencyMs: 1
+    latencyP99Ms: 4
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+  - id: e-gw-7-be
+    source: gw-7
+    target: backend
+    latencyMs: 2
+    latencyP99Ms: 8
+    bandwidthMBps: 1000
+    lossPct: 0
+    policy:
+      timeoutMs: null
+      retry:
+        maxRetries: 0
+        backoff: none
+        baseMs: 50
+        maxMs: 2000
+        jitter: none
+        budgetPct: 0
+      breaker:
+        enabled: false
+        errorThreshold: 0.5
+        windowMs: 5000
+        openMs: 5000
+        minRequests: 20
+chaos:
+  - atMs: 0
+    type: kill
+    target: gw-7
+    value: 0
+scripts:
+  - id: gateway-defect
+    name: Gateway connection-handling defect
+    nodeId: null
+    code: |
+      // Latent defect in the gateway servers' connection handling (Windows update, live since July).
+      // Under high load, tasks in an internal process wait on each other (lock contention): CPU burns
+      // and memory grows until the server stops responding and falls over. It recovers on restart,
+      // but the defect stays until the fix is applied, so a restarted unit that rejoins under heavy
+      // load hangs again. Time scale: 1 simulated second = 15 real minutes.
+      var UNITS = ["gw-1","gw-2","gw-3","gw-4","gw-5","gw-6","gw-7"];
+      var TRIGGER_CPU = 0.7;     // per-unit CPU (last second) at which lock contention starts
+      var CONTENTION_CPU = 4;    // CPU cost multiplier while contended
+      var CONTENTION_LEAK_KB = 2048; // memory held per request while contended -> out of memory in ~2 s (30 min)
+      var FIX_START_MS = 125333;  // 07:20 UTC 13 Nov: reverting fix reaches the first units
+      var FIX_STEP_MS = 2833;    // staged until 11:35 UTC
+
+      function onTick(ctx) {
+        if (ctx.tick % 100 !== 0) return; // evaluate once per simulated second
+        var s = ctx.state;
+        if (!s.init) { s.init = true; s.sick = {}; s.fixed = {}; s.trips = 0; }
+        var hung = 0, fixed = 0;
+        for (var i = 0; i < UNITS.length; i++) {
+          var id = UNITS[i];
+          var n = ctx.node(id);
+          if (ctx.now >= FIX_START_MS + i * FIX_STEP_MS) s.fixed[id] = true;
+          if (s.fixed[id]) fixed++;
+          if (s.fixed[id] || !n.up) {
+            // patched, or down and about to restart clean
+            if (s.sick[id]) { s.sick[id] = false; }
+            n.set({ cpuMultiplier: 1, leakKB: 0 });
+            continue;
+          }
+          if (!s.sick[id] && ctx.metrics.window('cpu', 1000, id) >= TRIGGER_CPU) {
+            s.sick[id] = true;
+            s.trips++;
+            n.set({ cpuMultiplier: CONTENTION_CPU, leakKB: CONTENTION_LEAK_KB });
+          }
+          if (s.sick[id]) hung++;
+        }
+        ctx.emit('units_hung', hung);
+        ctx.emit('units_fixed', fixed);
+        ctx.emit('defect_trips', s.trips);
+      }
+  - id: adaptive-protection
+    name: Proportional overload protection
+    nodeId: tm
+    code: |
+      // Gateway overload protection at Traffic management. Three modes, same signals and same recovery ramp:
+      //  'accel' - trigger on accelerating deterioration; cut admission multiplicatively (AIMD).
+      //  'level' - comparator: trigger whenever stress is above a fixed level; cut multiplicatively (AIMD).
+      //  'prop'  - trigger on accelerating deterioration; size the shed to the capacity lost plus headroom
+      //            for MARGIN more units, using the measured low-priority share; keep tracking capacity
+      //            while degraded; recover with a rate-limited ramp.
+      // Signals (unaffected by the controller's own 429s): 5xx/timeout rate and gateway-unit queue fill.
+      var MODE = 'prop';
+      var UNITS = ["gw-1","gw-2","gw-3","gw-4","gw-5","gw-6","gw-7"];
+      var UNIT_MAX_QUEUE = 256;
+      var MIN_RISE = 0.02;   // accel/prop: minimum stress rise per second that counts
+      var LEVEL = 0.1;         // level: fixed stress threshold
+      var CUT = 0.5;             // accel/level: multiplicative decrease
+      var MARGIN = 1;       // prop: extra units of headroom to keep while degraded
+      var STEP_UP = 0.1;     // all: max admission increase per calm second
+      var LOW_FLOOR = MODE === 'prop' ? 0 : 0.1, HIGH_FLOOR = 0.6;
+      var CALM_STRESS = 0.05, CALM_SECONDS = 3, UNHEALTHY_FILL = 0.5;
+
+      function onTick(ctx) {
+        if (ctx.tick % 100 !== 0) return; // once per simulated second (= 15 min)
+        var s = ctx.state;
+        if (!s.init) {
+          s.init = true; s.hist = []; s.low = 1; s.high = 1; s.calm = 0; s.trips = 0;
+          s.active = false; s.h0 = 0; s.lowShare = 0.4; s.cLow = 0; s.cHigh = 0;
+        }
+        var fill = 0, up = 0, healthy = 0;
+        for (var i = 0; i < UNITS.length; i++) {
+          var n = ctx.node(UNITS[i]);
+          if (!n.up) continue;
+          up++;
+          var f = Math.min(1, n.queue / UNIT_MAX_QUEUE);
+          fill += f;
+          if (f < UNHEALTHY_FILL) healthy++;
+        }
+        var stress = Math.max(ctx.metrics.window('errorRate', 1000), up ? fill / up : 1);
+        s.hist.push(stress);
+        if (s.hist.length > 3) s.hist.shift();
+        var d1 = s.hist.length >= 2 ? s.hist[s.hist.length - 1] - s.hist[s.hist.length - 2] : 0;
+        var d0 = s.hist.length === 3 ? s.hist[1] - s.hist[0] : 0;
+        var accelerating = s.hist.length === 3 && d1 > MIN_RISE && d1 >= d0;
+        var calmNow = d1 <= 0 && stress < CALM_STRESS;
+
+        // learn the normal state while nothing is wrong
+        if (!s.active && calmNow && s.low === 1 && s.high === 1) {
+          s.h0 = healthy;
+          var tot = s.cLow + s.cHigh;
+          if (tot > 100) s.lowShare = 0.8 * s.lowShare + 0.2 * (s.cLow / tot);
+        }
+        s.cLow = 0; s.cHigh = 0;
+
+        if (MODE === 'prop') {
+          if (accelerating) { s.active = true; s.trips++; }
+          if (s.active) {
+            var h0 = Math.max(1, s.h0);
+            var lost = Math.max(calmNow ? 0 : 1, h0 - healthy);
+            var target = lost > 0 ? Math.min(1, (lost + MARGIN) / h0) : 0; // share of all traffic to shed
+            var wantLow = s.lowShare > 0 ? Math.max(LOW_FLOOR, 1 - target / s.lowShare) : 1;
+            var wantHigh = target > s.lowShare ? Math.max(HIGH_FLOOR, 1 - (target - s.lowShare) / (1 - s.lowShare)) : 1;
+            if (wantLow < s.low) s.low = wantLow;   // shed immediately
+            if (wantHigh < s.high) s.high = wantHigh;
+            if (calmNow) s.calm++; else s.calm = 0;
+            if (s.calm >= CALM_SECONDS) {           // re-admit gradually, never above the target
+              s.high = Math.min(wantHigh, s.high + STEP_UP);
+              if (s.high >= 1) s.low = Math.min(wantLow, s.low + STEP_UP);
+              if (s.low >= 1 && s.high >= 1) s.active = false;
+            }
+          }
+        } else {
+          var trigger = MODE === 'level' ? stress >= LEVEL : accelerating;
+          if (trigger) {
+            s.trips++;
+            s.calm = 0;
+            if (s.low > LOW_FLOOR) s.low = Math.max(LOW_FLOOR, s.low * CUT);
+            else s.high = Math.max(HIGH_FLOOR, s.high * CUT);
+          } else if (calmNow) {
+            s.calm++;
+            if (s.calm >= CALM_SECONDS) {
+              if (s.high < 1) s.high = Math.min(1, s.high + STEP_UP);
+              else s.low = Math.min(1, s.low + STEP_UP);
+            }
+          } else {
+            s.calm = 0;
+          }
+        }
+        ctx.emit('stress', Math.round(stress * 1000) / 1000);
+        ctx.emit('admit_low', Math.round(s.low * 1000) / 1000);
+        ctx.emit('admit_high', Math.round(s.high * 1000) / 1000);
+        ctx.emit('protect_trips', s.trips);
+      }
+
+      function onRequest(ctx, req) {
+        var s = ctx.state;
+        if (!s.init) return;
+        if (req.priority === 'low') s.cLow++; else s.cHigh++;
+        var admit = req.priority === 'low' ? s.low : s.high;
+        if (admit < 1 && ctx.random() >= admit) return { reject: 429 };
+      }
