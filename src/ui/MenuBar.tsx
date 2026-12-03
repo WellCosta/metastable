@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 export type MenuItem =
   | { kind: 'action'; label: string; icon: LucideIcon; onSelect(): void; testid?: string; hint?: string; disabled?: boolean }
   | { kind: 'file'; label: string; icon: LucideIcon; accept: string; onFile(f: File): void; testid?: string; hint?: string }
+  | { kind: 'link'; label: string; icon: LucideIcon; href: string; testid?: string; hint?: string } // opens in a new tab
   | { kind: 'separator' };
 
 export interface Menu {
@@ -59,6 +60,13 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
                       {it.hint && <span className="menu-hint">{it.hint}</span>}
                     </>
                   );
+                  if (it.kind === 'link') {
+                    return (
+                      <a key={i} className="menu-item" role="menuitem" data-testid={it.testid} href={it.href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(null)}>
+                        {body}
+                      </a>
+                    );
+                  }
                   if (it.kind === 'file') {
                     return (
                       <label key={i} className="menu-item" role="menuitem" data-testid={it.testid}>

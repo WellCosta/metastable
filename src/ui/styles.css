@@ -266,3 +266,20 @@ fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
   .build { grid-template-columns: 200px 1fr 290px; }
   .compare { grid-template-columns: 1fr; }
 }
+
+/* GitHub link and About dialog */
+.icon-link { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: #cfd6df; text-decoration: none; }
+.icon-link:hover { border-color: #4a5160; color: #fff; background: #1f232b; }
+a.btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 16px; font-weight: 600; color: var(--text); text-decoration: none; }
+a.btn:hover { border-color: #4a5160; }
+a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.about-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(9, 10, 13, 0.62); backdrop-filter: blur(3px); animation: fade-in 0.2s ease; }
+.about-card { position: relative; width: min(440px, calc(100% - 32px)); text-align: center; padding: 30px 28px 20px; background: #171a20; border: 1px solid #343a46; border-radius: 14px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+.about-card .logo { margin: 0 auto; }
+.about-name { margin: 12px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; background: linear-gradient(90deg, #c4b5fd, #93c5fd 55%, #67e8f9); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.about-tag { margin: 2px 0 8px; color: #cfd6df; }
+.about-text { margin: 16px 0 20px; font-size: 13px; line-height: 1.55; color: #c3cad3; }
+.about-links { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; font-size: 12.5px; }
+.about-links a { color: var(--accent); text-decoration: none; }
+.about-links a:hover { text-decoration: underline; }
+a.menu-item { text-decoration: none; color: var(--text); }

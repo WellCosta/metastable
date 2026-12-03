@@ -1,16 +1,18 @@
 import {
-  Activity, Braces, Code2, Copy, Download, Droplets, FileCode, FileDown, FilePlus, FileText, Flag, FlaskConical, FolderOpen,
-  Hammer, Hourglass, LineChart, Link, Power, RotateCcw, Save, Settings, Share2, Sheet, Skull, Sprout, TrendingUp, Unplug, X,
+  Activity, Braces, Bug, CircleHelp, Code2, Copy, Download, Droplets, FileCode, FileDown, FilePlus, FileText, Flag, FlaskConical, FolderOpen,
+  Github, Hammer, Hourglass, Info, LineChart, Link, MessageSquare, Power, RotateCcw, Save, ScrollText, Settings, Share2, Sheet, ShieldCheck, Skull, Sprout, TrendingUp, Unplug, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { emptyScenario, KIND_LABEL } from '../engine/defaults';
 import { PRESETS, presetById } from '../engine/presets';
 import type { ChaosAction, NodeKind, Scenario } from '../engine/types';
+import { AboutDialog } from './About';
 import { addNode, Canvas, type Selection } from './Canvas';
 import { db, safe } from './db';
 import { t } from './i18n';
 import { KindIcon } from './icons';
 import { advancedActive, Inspector, type Mode } from './Inspector';
+import { LINKS } from './links';
 import { Logo } from './Logo';
 import { type Menu, MenuBar } from './MenuBar';
 import { Monitor, type Baseline } from './Monitor';
@@ -46,6 +48,7 @@ export function App() {
   const [saved, setSaved] = useState<Array<{ id?: number; name: string; scenario: Scenario }>>([]);
   const [speed, setSpeed] = useState(20);
   const [dismissed, setDismissed] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const view = useSim();
   const locked = view.tick > 0 || view.playing;
   const series = visible(view);
@@ -77,15 +80,15 @@ export function App() {
   viewRef.current = view;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || aboutOpen) return;
       const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(el.tagName) || el.closest('.cm-editor'))) return;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A)$/.test(el.tagName) || el.closest('.cm-editor'))) return;
       e.preventDefault();
       togglePlay(viewRef.current, speed);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [speed]);
+  }, [speed, aboutOpen]);
 
   useEffect(() => {
     if (!toast) return;
@@ -166,6 +169,19 @@ export function App() {
         { kind: 'action', label: t('downloadShare'), icon: Download, testid: 'share-file', onSelect: () => download(`${slug(scenario.name)}.sim.json`, JSON.stringify({ scenario, inputs: view.inputs }, null, 2)), hint: '.sim.json' },
       ],
     },
+    {
+      id: 'help', label: t('menuHelp'), icon: CircleHelp,
+      items: [
+        { kind: 'action', label: t('aboutItem'), icon: Info, testid: 'help-about', onSelect: () => setAboutOpen(true) },
+        { kind: 'separator' },
+        { kind: 'link', label: t('sourceOnGithub'), icon: Github, testid: 'help-source', href: LINKS.repo },
+        { kind: 'link', label: t('reportIssue'), icon: Bug, testid: 'help-issues', href: LINKS.issues },
+        { kind: 'link', label: t('discussions'), icon: MessageSquare, testid: 'help-discussions', href: LINKS.discussions },
+        { kind: 'separator' },
+        { kind: 'link', label: t('releaseNotes'), icon: ScrollText, testid: 'help-releases', href: LINKS.releases },
+        { kind: 'link', label: t('securityPolicy'), icon: ShieldCheck, testid: 'help-security', href: LINKS.security },
+      ],
+    },
   ];
 
   const summary = complete ? summarize(series) : null;
@@ -232,7 +248,11 @@ export function App() {
           <span className="mode-opt opt-beginner"><Sprout size={13} />{t('beginner')}</span>
           <span className="mode-opt opt-advanced"><FlaskConical size={13} />{t('advanced')}</span>
         </button>
+        <a className="icon-link" data-testid="github-link" href={LINKS.repo} target="_blank" rel="noopener noreferrer" aria-label={t('githubLink')} title={t('githubLink')}>
+          <Github size={17} />
+        </a>
       </header>
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
 
       {/* Always rendered (empty when there is nothing to say) so the page grid keeps its 4 rows. */}
       <div className="banners">
