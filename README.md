@@ -29,6 +29,10 @@
   <a href="#-how-it-works">How it works</a>
 </p>
 
+<p align="center">
+  <img src="docs/demo.gif" width="860" alt="Metastable running the Retry storm scenario: the database slows down for 15 seconds and recovers, but the overloaded services never do." />
+</p>
+
 ---
 
 ## 💡 Why "Metastable"?
@@ -53,7 +57,7 @@ Metastable lets you build those systems, find the push, and test what gets them 
 - 🔗 **Share anything**: a scenario, its live chaos and its seed fit in a link, a YAML file or a JSON export.
 - 🌐 **Runs anywhere**: no backend. The engine runs in a Web Worker, entirely in your browser.
 
-Try the built-in scenarios (retry storm, cache stampede, missing timeout, overload), or open [`scenarios/`](scenarios/) for a reproduction of the November 2026 Microsoft 365 gateway outage, with and without adaptive overload protection.
+Try the built-in scenarios (retry storm, cache stampede, missing timeout, overload), or browse [`scenarios/`](https://github.com/WellCosta/metastable/blob/main/scenarios) for shared scenarios you can load, run and compare: reproductions of real incidents and what-if experiments. The first example recreates the November 2026 Microsoft 365 gateway outage, with and without adaptive overload protection. Have one of your own? Export it from the File menu and open a pull request.
 
 ## 🚀 Quick start
 

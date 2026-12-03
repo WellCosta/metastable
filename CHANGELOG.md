@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A GitHub icon in the header and a Help menu with an About dialog (version, license, links to the source, issues, discussions, release notes and security policy).
+- Open Graph and X (Twitter) tags, and a social preview image served with the site, so shared links show a proper card.
+- A demo GIF and a shared-scenarios section in the README.
+
 ## [0.1.0] - 2026-12-03
 
 First public release.
