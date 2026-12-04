@@ -1,5 +1,5 @@
 import LZString from 'lz-string';
-import yaml from 'js-yaml';
+import { dump as dumpYaml, JSON_SCHEMA, load as loadYaml } from 'js-yaml';
 import { describeErrors, LIMITS, parseInputs, parseScenario } from '../engine/codec';
 import type { Bucket, InputEvent, Scenario } from '../engine/types';
 
@@ -53,7 +53,7 @@ export function download(name: string, text: string, type = 'application/json') 
 }
 
 export function toYaml(s: Scenario): string {
-  return yaml.dump(s, { noRefs: true, lineWidth: 120 });
+  return dumpYaml(s, { noRefs: true, lineWidth: 120 });
 }
 
 // Aliases let a few bytes of YAML stand for a huge structure (an alias bomb). Scenarios never need them,
@@ -67,7 +67,7 @@ function rejectAliases(v: unknown, seen = new Set<object>()) {
 
 export function fromYaml(text: string): Scenario {
   if (text.length > LIMITS.fileChars) throw new Error('The file is too large to be a scenario');
-  const raw = yaml.load(text, { schema: yaml.JSON_SCHEMA });
+  const raw = loadYaml(text, { schema: JSON_SCHEMA });
   rejectAliases(raw);
   const r = parseScenario(raw);
   if (!r.ok) throw new Error(describeErrors(r.errors));
