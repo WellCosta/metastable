@@ -5,7 +5,6 @@
 // Randomness comes only from seeded per-stream PRNGs stored in the state.
 
 import { exponential, lognormal, next, pickCdf, seedFrom, zipfCdf, type RngState } from './prng';
-import { cosDet } from './mathx';
 import type {
   Bucket, CallPolicy, ChaosAction, EdgeCfg, Hop, LogEntry, NodeBucket, NodeCfg, NodeStatus, Scenario,
 } from './types';
@@ -347,7 +346,8 @@ export class Sim {
       case 'spike': r = t >= w.startMs && t < w.startMs + w.durationMs ? w.peakRps : w.rps; break;
       case 'daily': {
         const period = Math.max(1000, w.durationMs);
-        r = w.rps + ((w.peakRps - w.rps) * (1 - cosDet((2 * Math.PI * (t % period)) / period))) / 2;
+        const tri = 1 - Math.abs((2 * (t % period)) / period - 1); // triangle 0 -> 1 -> 0
+        r = w.rps + (w.peakRps - w.rps) * tri * tri * (3 - 2 * tri); // smoothstep
         break;
       }
       case 'custom': {

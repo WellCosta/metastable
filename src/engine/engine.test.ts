@@ -121,6 +121,17 @@ describe('determinism and time travel', () => {
     expect(a.nondeterministic).toBeNull();
     a.dispose(); b.dispose();
   });
+
+  it('a script with an infinite loop at top level is rejected at load, and the run carries on', () => {
+    const s7: Scenario = structuredClone(sc);
+    s7.scripts = [{ id: 'top', name: 'TopLoop', nodeId: null, code: 'while (true) {}\nfunction onTick(ctx) { ctx.state.ran = true; }' }];
+    const r = new Runner(s7);
+    expect(r.scriptErrors().join('\n')).toMatch(/\[TopLoop\] compile error/);
+    r.seek(300); // must return: a hang here would time the test out
+    expect(r.sim.s.scriptState.top?.ran).toBeUndefined(); // onTick never ran
+    expect(r.nondeterministic).toBeNull();
+    r.dispose();
+  });
 });
 
 describe('preset dynamics: the fix measurably helps', () => {
