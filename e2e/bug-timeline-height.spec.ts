@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import yaml from 'js-yaml';
+import { dump as dumpYaml } from 'js-yaml';
 import { presetById } from '../src/engine/presets';
 import { open } from './helpers';
 
@@ -30,7 +30,7 @@ test('BUG importing a YAML file must not stretch the playback bar', async ({ pag
   await page.getByTestId('file-open').locator('input[type=file]').setInputFiles({
     name: 'imported.yaml',
     mimeType: 'text/yaml',
-    buffer: (globalThis as any).Buffer.from(yaml.dump(scenario)), // Node's Buffer; the project has no @types/node
+    buffer: (globalThis as any).Buffer.from(dumpYaml(scenario)), // Node's Buffer; the project has no @types/node
   });
   await expect(page.getByTestId('toast')).toContainText('Imported imported.yaml');
   await expect(page.locator('.scenario-name')).toHaveText('Imported scenario');
