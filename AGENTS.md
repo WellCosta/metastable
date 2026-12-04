@@ -6,7 +6,8 @@ There is no backend: the engine runs in a Web Worker and saved data lives in Ind
 ## Codebase structure
 
 - `src/engine/`: the simulator. Pure TypeScript, no DOM, no React.
-  - `sim.ts`: tick-by-tick simulation. `runner.ts`: run/seek/replay on top of it.
+  - `sim/`: tick-by-tick simulation. Its interface is the `Sim` class in `sim/index.ts`; the header there maps each part to its module (traffic, calls with `retry.ts`/`breaker.ts`, jobs, chaos, scripting, telemetry). Node kinds live in `sim/nodes/`, one module each behind `NodeBehavior`. `runner.ts`: run/seek/replay on top of it.
+  - `golden.test.ts`: the refactor oracle. A change to `sim/` that keeps behaviour must leave its snapshot unchanged; update it (`vitest -u`) only for a deliberate behaviour change, landed on its own.
   - `worker.ts`: the Web Worker that owns all simulation state. The UI talks to it only through the `Cmd` messages defined there.
   - `codec.ts`: the single strict decoder for every scenario from a link, file, YAML editor or storage.
   - `scripts.ts`: user scripts in a QuickJS (WebAssembly) sandbox with a deterministic operation budget.
