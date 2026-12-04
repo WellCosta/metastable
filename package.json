@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "license": "Apache-2.0",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -16,12 +18,14 @@
   },
   "dependencies": {
     "@codemirror/lang-javascript": "6.2.5",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@xyflow/react": "12.12.1",
     "codemirror": "6.0.2",
     "dexie": "4.4.7",
     "js-yaml": "4.3.2",
     "lucide-react": "0.460.0",
     "lz-string": "1.5.0",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "uplot": "1.6.32"
@@ -32,6 +36,7 @@
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.7.0",
+    "fast-check": "4.11.0",
     "typescript": "5.9.3",
     "vite": "6.4.6",
     "vitest": "5.1.2"

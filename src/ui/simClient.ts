@@ -1,6 +1,7 @@
 // Bridge between React and the engine worker. Holds the latest frame in a tiny external store.
 
 import { useSyncExternalStore } from 'react';
+import workerUrl from '../engine/worker.ts?worker&url';
 import type { Cmd, LogFilter } from '../engine/worker';
 import type { Bucket, ChaosAction, InputEvent, LogEntry, Scenario } from '../engine/types';
 
@@ -45,7 +46,12 @@ class SimClient {
   private idleWaiters: Array<() => void> = [];
 
   constructor() {
-    this.worker = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
+    // Start the engine through a one-line blob: module that imports the real worker. A blob: worker
+    // inherits the page's Content-Security-Policy; a worker loaded from a URL would not on GitHub Pages,
+    // which cannot send CSP headers. So the engine also runs with connect-src 'none'.
+    const entry = new URL(workerUrl, location.href).href;
+    const boot = URL.createObjectURL(new Blob([`import ${JSON.stringify(entry)};`], { type: 'text/javascript' }));
+    this.worker = new Worker(boot, { type: 'module' });
     this.worker.onmessage = (ev) => this.onMessage(ev.data);
   }
 

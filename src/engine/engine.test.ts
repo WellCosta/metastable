@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { exp, ln } from './prng';
 import { presetById } from './presets';
 import { Runner } from './runner';
+import { initScripting } from './scripts';
 import { summarize } from './summary';
 import type { Scenario } from './types';
+
+beforeAll(() => initScripting());
 
 function run(sc: Scenario, seconds: number) {
   const r = new Runner(sc);
@@ -83,6 +86,40 @@ describe('determinism and time travel', () => {
     const r = new Runner(s4);
     r.seek(5);
     expect(r.scriptErrors().join('\n')).toMatch(/Math.random is not allowed/);
+  });
+
+  it('scripts run sandboxed: no network, storage, timers or host globals, even via the global object', () => {
+    const s5: Scenario = structuredClone(sc);
+    const probe = ['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'postMessage', 'indexedDB', 'setTimeout', 'Date', 'process', 'require'];
+    s5.scripts = [{ id: 'probe', name: 'Probe', nodeId: null, code: `function onTick(ctx) {
+      var g = (0, eval)('this'), viaCtor = (function () {}).constructor('return this')();
+      ctx.state.direct = [${probe.map((p) => `typeof ${p}`).join(', ')}].join(',');
+      ctx.state.global = [${probe.map((p) => `typeof g.${p}`).join(', ')}].join(',');
+      ctx.state.ctor = [${probe.map((p) => `typeof viaCtor.${p}`).join(', ')}].join(',');
+    }` }];
+    const r = new Runner(s5);
+    r.seek(3);
+    const none = probe.map(() => 'undefined').join(',');
+    expect(r.scriptErrors()).toEqual([]);
+    expect(r.sim.s.scriptState.probe).toEqual({ direct: none, global: none, ctor: none });
+    r.dispose();
+  });
+
+  it('a runaway script is stopped by a deterministic budget, and the run carries on', () => {
+    const s6: Scenario = structuredClone(sc);
+    s6.scripts = [{ id: 'loop', name: 'Runaway', nodeId: null, code: 'function onTick(ctx) { ctx.state.ticks = (ctx.state.ticks || 0) + 1; if (ctx.tick === 20) { while (true) {} } }' }];
+    const a = new Runner(s6);
+    a.seek(300);
+    expect(a.scriptErrors().join('\n')).toMatch(/Runaway.*budget/);
+    expect(a.sim.s.scriptState.loop.ticks).toBe(21); // ran until tick 20, then stopped for good
+    const b = new Runner(s6);
+    b.seek(300);
+    expect(b.hash()).toBe(a.hash()); // same stop, same state: deterministic
+    a.seek(10); // time travel to before the stop runs the script again
+    a.seek(300);
+    expect(a.hash()).toBe(b.hash());
+    expect(a.nondeterministic).toBeNull();
+    a.dispose(); b.dispose();
   });
 });
 

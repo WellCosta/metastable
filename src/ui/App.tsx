@@ -5,7 +5,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { emptyScenario, KIND_LABEL } from '../engine/defaults';
 import { PRESETS, presetById } from '../engine/presets';
-import type { ChaosAction, NodeKind, Scenario } from '../engine/types';
+import type { ChaosAction, NodeKind, Scenario, ScriptCfg } from '../engine/types';
 import { AboutDialog } from './About';
 import { addNode, Canvas, type Selection } from './Canvas';
 import { db, safe } from './db';
@@ -17,7 +17,8 @@ import { Logo } from './Logo';
 import { type Menu, MenuBar } from './MenuBar';
 import { Monitor, type Baseline } from './Monitor';
 import { ScriptsPanel } from './ScriptsPanel';
-import { decodeShare, download, encodeShare, fromYaml, MAX_LINK, toCsv, toYaml } from './share';
+import { decodeScenarioData, download, encodeShare, fromYaml, MAX_LINK, readShare, toCsv, toYaml, type Shared } from './share';
+import { LIMITS, parseScenario } from '../engine/codec';
 import { sim, useSim, visible } from './simClient';
 import { summarize } from '../engine/summary';
 import { playState, Timeline, togglePlay } from './Timeline';
@@ -29,23 +30,34 @@ function engineKey(s: Scenario): string {
   return JSON.stringify({ ...s, nodes: s.nodes.map(({ x, y, ...n }) => n) });
 }
 
-function initial(): { scenario: Scenario; inputs: any[]; preset: string | null } {
-  const shared = decodeShare(window.location.hash);
-  if (shared) return { scenario: shared.scenario, inputs: shared.inputs, preset: null };
-  return { scenario: presetById('retry-storm')!.build(), inputs: [], preset: 'retry-storm' };
+// Scripts that arrive in a link or a file are someone else's code: hold them back until the user enables them.
+function holdScripts(s: Scenario): { scenario: Scenario; held: ScriptCfg[] | null } {
+  const scripts = Array.isArray(s.scripts) ? s.scripts : [];
+  return scripts.length ? { scenario: { ...s, scripts: [] }, held: scripts } : { scenario: s, held: null };
+}
+
+// Saved scenarios are data from disk, so they go through the same strict decoder as links and files.
+type Saved = { id?: number; name: string; scenario: Scenario };
+const cleanSaved = (rows: Saved[]): Saved[] => rows.flatMap((r) => { const p = parseScenario(r.scenario); return p.ok ? [{ ...r, scenario: p.scenario }] : []; });
+
+function initial(): { scenario: Scenario; inputs: any[]; preset: string | null; held: ScriptCfg[] | null; error: string | null } {
+  const shared = readShare(window.location.hash);
+  if (shared?.ok) return { ...holdScripts(shared.value.scenario), inputs: shared.value.inputs, preset: null, error: null };
+  return { scenario: presetById('retry-storm')!.build(), inputs: [], preset: 'retry-storm', held: null, error: shared ? `Could not open the link: ${shared.error}` : null };
 }
 
 export function App() {
   const init = useRef(initial());
   const [scenario, setScenario] = useState<Scenario>(init.current.scenario);
+  const [heldScripts, setHeldScripts] = useState<ScriptCfg[] | null>(init.current.held);
   const [presetId, setPresetId] = useState<string | null>(init.current.preset);
   const [mode, setMode] = useState<Mode>(() => { try { return (localStorage.getItem('mode') as Mode) || 'beginner'; } catch { return 'beginner'; } });
   const [tab, setTab] = useState<'build' | 'monitor'>('build');
   const [side, setSide] = useState<'inspector' | 'scripts' | 'yaml'>('inspector');
   const [selection, setSelection] = useState<Selection>(null);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Array<{ id?: number; name: string; scenario: Scenario }>>([]);
+  const [toast, setToast] = useState<string | null>(init.current.error);
+  const [saved, setSaved] = useState<Saved[]>([]);
   const [speed, setSpeed] = useState(20);
   const [dismissed, setDismissed] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -59,7 +71,7 @@ export function App() {
 
   useEffect(() => { try { localStorage.setItem('mode', mode); } catch { /* ignore */ } }, [mode]);
   useEffect(() => { if (mode === 'beginner' && side !== 'inspector') setSide('inspector'); }, [mode, side]);
-  useEffect(() => { safe(() => db.scenarios.orderBy('savedAt').reverse().limit(20).toArray(), []).then(setSaved); }, []);
+  useEffect(() => { safe(() => db.scenarios.orderBy('savedAt').reverse().limit(20).toArray(), []).then((r) => setSaved(cleanSaved(r))); }, []);
 
   // Load into the engine whenever engine-relevant settings change (only possible while unlocked).
   useEffect(() => {
@@ -113,8 +125,19 @@ export function App() {
     setScenario(s);
     setPresetId(pid);
     setSelection(null);
+    setHeldScripts(null);
     loadedKey.current = engineKey(s);
     sim.load(s, []);
+  };
+
+  // The user reviewed the held-back scripts and chose to run them: restart with them, keeping live chaos.
+  const enableScripts = () => {
+    if (!heldScripts) return;
+    const next = { ...scenario, scripts: heldScripts };
+    setHeldScripts(null);
+    setScenario(next);
+    loadedKey.current = engineKey(next);
+    sim.load(next, view.inputs);
   };
 
   const fire = (a: Omit<ChaosAction, 'atMs'>) => {
@@ -144,7 +167,7 @@ export function App() {
 
   const saveLocal = () =>
     safe(() => db.scenarios.add({ name: scenario.name, savedAt: Date.now(), scenario }), 0)
-      .then(() => safe(() => db.scenarios.orderBy('savedAt').reverse().limit(20).toArray(), []).then(setSaved))
+      .then(() => safe(() => db.scenarios.orderBy('savedAt').reverse().limit(20).toArray(), []).then((r) => setSaved(cleanSaved(r))))
       .then(() => setToast('Saved in this browser.'));
 
   const menus: Menu[] = [
@@ -190,13 +213,16 @@ export function App() {
   function importFile(f: File) {
     f.text().then((txt) => {
       try {
-        const v = f.name.endsWith('.yaml') || f.name.endsWith('.yml') ? { scenario: fromYaml(txt), inputs: [] } : JSON.parse(txt);
-        const s: Scenario = v.scenario ?? v;
-        if (!Array.isArray(s.nodes)) throw new Error('No nodes in file');
+        if (txt.length > LIMITS.fileChars) throw new Error('The file is too large to be a scenario');
+        let v: Shared;
+        if (f.name.endsWith('.yaml') || f.name.endsWith('.yml')) v = { scenario: fromYaml(txt), inputs: [] };
+        else { const r = decodeScenarioData(JSON.parse(txt)); if (!r.ok) throw new Error(r.error); v = r.value; }
+        const { scenario: s, held } = holdScripts(v.scenario);
+        setHeldScripts(held);
         setScenario(s);
         setPresetId(null);
         loadedKey.current = engineKey(s);
-        sim.load(s, v.inputs ?? []);
+        sim.load(s, v.inputs);
         setToast(`Imported ${f.name}`);
       } catch (e: any) {
         setToast(`Import failed: ${e.message}`);
@@ -256,6 +282,17 @@ export function App() {
 
       {/* Always rendered (empty when there is nothing to say) so the page grid keeps its 4 rows. */}
       <div className="banners">
+        {heldScripts && (
+          <div className="banner warn held-scripts" data-testid="untrusted-scripts">
+            <span>{t('heldScripts').replace('{n}', String(heldScripts.length))}</span>
+            <button className="small" data-testid="enable-scripts" onClick={enableScripts}>{t('enableScripts')}</button>
+            <button className="small" data-testid="discard-scripts" onClick={() => setHeldScripts(null)}>{t('discardScripts')}</button>
+            <details>
+              <summary>{t('reviewScripts')}</summary>
+              {heldScripts.map((s) => <div key={s.id}><b>{s.name}</b><pre>{s.code}</pre></div>)}
+            </details>
+          </div>
+        )}
         {locked && <div className="banner info" data-testid="locked-banner">{t('locked')}</div>}
         {view.error && <div className="banner danger">Engine error: {view.error}</div>}
         {view.nondeterministic && <div className="banner danger" data-testid="nondeterministic">{t('nondeterministic')}: {view.nondeterministic}</div>}

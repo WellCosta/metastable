@@ -2,6 +2,7 @@
 // Engine Web Worker: owns all simulation state. The UI sends commands and receives frames.
 
 import { Runner } from './runner';
+import { initScripting } from './scripts';
 import type { ChaosAction, InputEvent, LogEntry, Scenario } from './types';
 
 export type Cmd =
@@ -96,12 +97,25 @@ function filterLog(entries: LogEntry[], f: LogFilter): LogEntry[] {
   });
 }
 
+// The script sandbox (QuickJS) loads in the background. Only loading a scenario that has scripts waits
+// for it; commands still run in arrival order. If it fails to load, scripts report a compile error.
+const scripting = initScripting().catch((e) => post({ type: 'error', message: `Script engine failed to load: ${e?.message ?? e}` }));
+let queue: Promise<unknown> = Promise.resolve();
+
 self.onmessage = (ev: MessageEvent<Cmd>) => {
   const m = ev.data;
+  queue = queue.then(async () => {
+    if (m.type === 'load' && m.scenario.scripts?.length) await scripting;
+    handle(m);
+  });
+};
+
+function handle(m: Cmd) {
   try {
     switch (m.type) {
       case 'load':
         stop();
+        runner?.dispose();
         runner = new Runner(m.scenario, m.inputs ?? []);
         sentLen = 0;
         resetSeries = true;
@@ -158,4 +172,4 @@ self.onmessage = (ev: MessageEvent<Cmd>) => {
   } catch (e: any) {
     post({ type: 'error', message: e?.message ?? String(e) });
   }
-};
+}

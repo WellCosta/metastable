@@ -1,5 +1,6 @@
 import LZString from 'lz-string';
 import yaml from 'js-yaml';
+import { describeErrors, LIMITS, parseInputs, parseScenario } from '../engine/codec';
 import type { Bucket, InputEvent, Scenario } from '../engine/types';
 
 export const MAX_LINK = 8000;
@@ -8,18 +9,36 @@ export function encodeShare(scenario: Scenario, inputs: InputEvent[]): string {
   return LZString.compressToEncodedURIComponent(JSON.stringify({ scenario, inputs }));
 }
 
-export function decodeShare(hash: string): { scenario: Scenario; inputs: InputEvent[] } | null {
+export type Shared = { scenario: Scenario; inputs: InputEvent[] };
+
+/** Decode a scenario received as untrusted data: a size check first, then the strict decoder. */
+export function decodeScenarioData(v: unknown): { ok: true; value: Shared } | { ok: false; error: string } {
+  const o = v && typeof v === 'object' && !Array.isArray(v) && 'scenario' in v ? (v as { scenario: unknown; inputs?: unknown }) : { scenario: v, inputs: undefined };
+  const sc = parseScenario(o.scenario);
+  if (!sc.ok) return { ok: false, error: describeErrors(sc.errors) };
+  const inputs = parseInputs(o.inputs, sc.scenario);
+  if (!inputs.ok) return { ok: false, error: describeErrors(inputs.errors) };
+  return { ok: true, value: { scenario: sc.scenario, inputs: inputs.inputs } };
+}
+
+/** null when the hash holds no share link; otherwise the scenario, or why it was refused. */
+export function readShare(hash: string): { ok: true; value: Shared } | { ok: false; error: string } | null {
   const m = hash.match(/[#&]s=([^&]+)/);
   if (!m) return null;
+  if (m[1].length > LIMITS.linkChars) return { ok: false, error: 'the link is too long to be a Metastable scenario' };
   try {
     const json = LZString.decompressFromEncodedURIComponent(m[1]);
-    if (!json) return null;
-    const v = JSON.parse(json);
-    if (!v.scenario || !Array.isArray(v.scenario.nodes)) return null;
-    return { scenario: v.scenario, inputs: v.inputs ?? [] };
+    if (!json) return { ok: false, error: 'the link is damaged' };
+    if (json.length > LIMITS.decodedChars) return { ok: false, error: 'the link expands to more data than a scenario can hold' };
+    return decodeScenarioData(JSON.parse(json));
   } catch {
-    return null;
+    return { ok: false, error: 'the link is damaged' };
   }
+}
+
+export function decodeShare(hash: string): Shared | null {
+  const r = readShare(hash);
+  return r && r.ok ? r.value : null;
 }
 
 export function download(name: string, text: string, type = 'application/json') {
@@ -37,12 +56,22 @@ export function toYaml(s: Scenario): string {
   return yaml.dump(s, { noRefs: true, lineWidth: 120 });
 }
 
+// Aliases let a few bytes of YAML stand for a huge structure (an alias bomb). Scenarios never need them,
+// and the loader shares one object per anchor, so a repeated object is enough to spot one without expanding it.
+function rejectAliases(v: unknown, seen = new Set<object>()) {
+  if (v === null || typeof v !== 'object') return;
+  if (seen.has(v)) throw new Error('YAML anchors and aliases are not supported');
+  seen.add(v);
+  for (const x of Object.values(v)) rejectAliases(x, seen);
+}
+
 export function fromYaml(text: string): Scenario {
-  const v = yaml.load(text) as Scenario;
-  if (!v || !Array.isArray(v.nodes) || !Array.isArray(v.edges)) throw new Error('Not a scenario: nodes and edges are required');
-  v.chaos = v.chaos ?? [];
-  v.scripts = v.scripts ?? [];
-  return v;
+  if (text.length > LIMITS.fileChars) throw new Error('The file is too large to be a scenario');
+  const raw = yaml.load(text, { schema: yaml.JSON_SCHEMA });
+  rejectAliases(raw);
+  const r = parseScenario(raw);
+  if (!r.ok) throw new Error(describeErrors(r.errors));
+  return r.scenario;
 }
 
 export function toCsv(series: Bucket[]): string {

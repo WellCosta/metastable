@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Scripts in shared links and imported files stay off until you enable them, with their code shown for review. Before, opening a link ran its scripts straight away.
+- Scripts run in a QuickJS (WebAssembly) sandbox instead of `new Function`: no network, storage, page or host globals, and a deterministic operation budget that stops runaway scripts. Scripts could previously reach the worker's network APIs.
+- A Content Security Policy (`connect-src 'none'`, no JavaScript `eval`) applies to the page and the engine worker, so the app cannot send requests anywhere.
+- Scenarios from links, files, the YAML editor and saved storage go through one strict decoder: known fields only, finite numbers in range, unique ids and valid references, size limits, and no YAML anchors or aliases. A malformed or hostile scenario is refused with a message instead of hanging or crashing the engine.
+- The app refuses to run inside a frame, so it cannot be clickjacked (GitHub Pages cannot send `frame-ancestors` or `X-Frame-Options` headers).
+
 ### Added
 
 - A GitHub icon in the header and a Help menu with an About dialog (version, license, links to the source, issues, discussions, release notes and security policy).

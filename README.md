@@ -107,7 +107,7 @@ protection against infinite loops; a QuickJS-WASM runtime with an instruction bu
 
 ## 🔐 Security
 
-Found a vulnerability? Please report it privately, as described in [SECURITY.md](SECURITY.md). Scenario scripts are code that runs in your browser, so only open shared links and files you trust.
+Found a vulnerability? Please report it privately, as described in [SECURITY.md](SECURITY.md). Scripts that come with shared links or files stay off until you enable them, and run in a QuickJS sandbox with no network access.
 
 ## 📜 License
 

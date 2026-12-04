@@ -21,8 +21,23 @@ if (import.meta.env.PROD && import.meta.env.MODE !== 'test' && 'serviceWorker' i
   navigator.serviceWorker.register('./sw.js').catch(() => undefined);
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// Clickjacking defense. GitHub Pages cannot send the frame-ancestors or X-Frame-Options headers, and
+// frame-ancestors is ignored in a <meta> CSP, so the app refuses to run inside a frame instead (OWASP's
+// fallback). A framing page that blocks scripts gets an empty page, which is just as safe.
+const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
+
+if (framed) {
+  const root = document.getElementById('root')!;
+  root.setAttribute('data-testid', 'framed-warning');
+  root.style.cssText = 'padding:24px;font:15px system-ui,sans-serif;color:#e6e8eb';
+  root.append('Metastable cannot run inside another page, to protect you from clickjacking. ');
+  const link = Object.assign(document.createElement('a'), { href: location.href, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open it in its own tab' });
+  link.style.color = '#3e7bfa';
+  root.append(link);
+} else {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

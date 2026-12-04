@@ -81,6 +81,9 @@ test('E2E-2 stepping, scrubbing and share links reproduce the exact same state',
   const url = page.url();
   const page2 = await context.newPage();
   await open(page2, url);
+  // Scripts from a shared link stay off until the user enables them.
+  await page2.getByTestId('enable-scripts').click();
+  await page2.waitForFunction(() => window.__sim.tick === 0);
   await seek(page2, T);
   expect(await hash(page2)).toBe(h);
   expect((await page2.evaluate(() => window.__sim.inputs))[0].tick).toBe(1000);

@@ -54,6 +54,11 @@ export class Runner {
     this.maxTick = Math.max(1, Math.floor(sc.durationMs / sc.tickMs));
   }
 
+  /** Free the script sandboxes (WebAssembly memory is not garbage-collected). */
+  dispose() {
+    for (const s of this.scripts) s.dispose?.();
+  }
+
   get tick(): number {
     return this.sim.s.tick;
   }
@@ -72,13 +77,20 @@ export class Runner {
   }
 
   hash(): string {
+    this.syncScripts();
     return hashString(JSON.stringify(this.sim.s));
+  }
+
+  /** Copy each script's ctx.state out of its sandbox, so snapshots, hashes and readers see it. */
+  private syncScripts() {
+    for (const s of this.scripts) s.sync?.(this.sim.s.scriptState[s.id]);
   }
 
   /** Advance exactly one tick. */
   private forward() {
     const t = this.sim.s.tick;
     if (t % SNAPSHOT_EVERY === 0) {
+      this.syncScripts();
       const existing = this.snaps.get(t);
       if (!existing) {
         this.snaps.set(t, { state: structuredClone(this.sim.s), hash: this.hash() });
@@ -107,6 +119,7 @@ export class Runner {
       this.sim.s = structuredClone(snap.state);
     }
     while (this.sim.s.tick < target) this.forward();
+    this.syncScripts();
   }
 
   stepBy(delta: number) {
@@ -125,6 +138,7 @@ export class Runner {
   run(n: number): number {
     let i = 0;
     while (i < n && this.sim.s.tick < this.maxTick) { this.forward(); i++; }
+    this.syncScripts();
     return i;
   }
 
