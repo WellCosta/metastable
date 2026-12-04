@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format follows
 - Open Graph and X (Twitter) tags, and a social preview image served with the site, so shared links show a proper card.
 - A demo GIF and a shared-scenarios section in the README.
 
+### Fixed
+
+- The gateway's leaky-bucket limiter now holds its rate. Before, it only spaced out requests that were already queued, so traffic arriving one request at a time passed straight through and the limit never applied (1,500 req/s in, ~1,480 req/s out at a 700 req/s limit, and no 429s). Runs and replays of scenarios that use a leaky-bucket gateway, including what their scripts observe, change accordingly.
+
 ## [0.1.0] - 2026-12-03
 
 First public release.

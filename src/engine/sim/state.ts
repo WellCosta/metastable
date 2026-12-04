@@ -1,6 +1,7 @@
 // Simulation state shapes. Everything here is plain JSON: the runner snapshots it with
-// structuredClone and hashes it with JSON.stringify, so key order and shape are part of
-// replay. Add fields at the end of an object literal, never in the middle.
+// structuredClone and hashes it with JSON.stringify, so key order and shape are part of every
+// state hash. A refactor must keep them identical; adding or moving a field changes every hash,
+// which only a deliberate behaviour change may do.
 
 import type { Hop } from '../types';
 import type { RngState } from '../prng';
@@ -117,7 +118,9 @@ export interface NodeRt {
   tokens: number;
   tokenT: number;
   lq: number[];
-  draining: boolean;
+  draining: boolean; // a leaky-bucket 'drain' event is pending
+  drainAt: number; // time of that pending drain, -1 if none
+  nextSendAt: number; // earliest time the leaky bucket may send its next request
   // load balancer
   rr: number;
   // queue
@@ -172,7 +175,7 @@ export function newNodeRuntime(gatewayBurst: number): NodeRt {
   return {
     up: true, crashedAt: -1, slow: 1, slowFraction: 1, leakKB: 0, leakedMB: 0, memKB: 0, slotsUsed: 0, lowSlots: 0,
     waitQ: [], coresBusy: 0, cpuQ: [], busyInt: 0, busyT: 0, busyMark: 0, conns: 0, dbQ: [], keys: {}, keyCount: 0,
-    pending: {}, tokens: gatewayBurst, tokenT: 0, lq: [], draining: false, rr: 0, backlog: 0, drainAcc: 0,
+    pending: {}, tokens: gatewayBurst, tokenT: 0, lq: [], draining: false, drainAt: -1, nextSendAt: 0, rr: 0, backlog: 0, drainAcc: 0,
     cpuMult: 1, rateOverride: null, retryTokens: 10,
     bArrivals: 0, bMaxQueue: 0, bHits: 0, bMisses: 0, bCrashed: 0, bRejected: 0,
   };

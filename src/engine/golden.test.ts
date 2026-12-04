@@ -188,9 +188,7 @@ const CASES: Array<[string, () => Scenario, number]> = [
     return s;
   }, 40],
 
-  // gateway: token and leaky bucket. Known bug, recorded as-is: the leaky bucket only spaces out
-  // requests that are already queued, so an empty queue forwards every arrival at once and the
-  // limit never applies. Fixing it changes this snapshot on purpose, in its own change.
+  // gateway: token and leaky bucket
   ['gateway token bucket', () => gatewayStack(45, 'token'), 45],
   ['gateway leaky bucket', () => gatewayStack(45, 'leaky'), 45],
 

@@ -193,6 +193,30 @@ describe('preset dynamics: the fix measurably helps', () => {
   });
 });
 
+describe('gateway leaky bucket', () => {
+  /** overload-rate-limit with a 700/s leaky limiter: 1,500 req/s arrive from 20 s to 40 s. */
+  function leaky(chaos: Scenario['chaos'] = []) {
+    const sc = presetById('overload-rate-limit')!.build();
+    sc.durationMs = 40000;
+    sc.nodes.find((n) => n.id === 'gw')!.gateway = { enabled: true, algo: 'leaky', ratePerSec: 700, burst: 100, respBytes: 512 };
+    sc.chaos = chaos;
+    return run(sc, 40).series;
+  }
+  const forwarded = (b: { edges: Record<string, number> }) => b.edges['e-gw-lb'];
+
+  it('forwards at most the configured rate and rejects the excess with 429', () => {
+    const spike = leaky().slice(22, 40);
+    for (const b of spike) expect(forwarded(b)).toBeLessThanOrEqual(701);
+    expect(spike.reduce((n, b) => n + forwarded(b), 0) / spike.length).toBeGreaterThan(690);
+    expect(spike.every((b) => b.s429 > 500)).toBe(true);
+  });
+
+  it('keeps the rate after the gateway crashes and restarts mid-spike', () => {
+    const after = leaky([{ atMs: 25000, type: 'kill', target: 'gw', value: 0, durationMs: 2000 }]).slice(28, 40);
+    for (const b of after) expect(forwarded(b)).toBeLessThanOrEqual(701);
+  });
+});
+
 describe('performance', () => {
   it('a 50-node, ~5k RPS scenario: 60 virtual seconds', () => {
     const p = presetById('overload-rate-limit')!.build();
