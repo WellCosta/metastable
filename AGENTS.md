@@ -52,8 +52,16 @@ CI (`.github/workflows/ci.yml`) runs typecheck, unit tests and all E2E specs in 
 
 ## Naming
 
-- Spell out words in type and interface names: `ServiceConfig`, `ScriptContext`, `LoadBalancerConfig`, not `ServiceCfg`, `ScriptCtx`, `LbCfg`. Older code still uses abbreviations (`*Cfg` in `types.ts`); don't copy them, and don't rename them unless asked.
+Name length follows scope: the further a name travels from where it is defined, the more it spells out.
+
+- **Spell out** exported types, module interfaces, function names and long-lived state fields: `NodeRuntime`, `LoadBalancerConfig`, `leakyQueue`, `bucketHits`, not `NodeRt`, `LbCfg`, `lq`, `bHits`.
+- **Short names are fine** for locals that live a few lines (`i`, `j`, `rt` inside a short function), and for the domain's standard terms: `p99`, `rps`, `ttl`, `lru`/`lfu`, and unit suffixes `Ms`, `KB`, `MB`.
+- **One meaning per name across the codebase.** Never reuse a short name for different things: `scenario` vs `script` (not `sc`), `edge`/`error`/`event` (not `e`), `time` vs the `t()` translator.
+- **No positional or generic fields** (`a`, `b`, `s`, `d`, `data`, `info`) whose meaning depends on another field. Use a discriminated union with named fields.
+- **Names must be searchable**: grepping the concept (`breaker`, `runtime`, `queue`) should find the code.
 - Give functions semantic names that say what they do or return, so a call site reads without opening the function: `applyRetryBackoff(request)`, `isCircuitOpen(node)`, not `handle(r)`, `process(x)`, `doStuff()`. Use a verb for actions and `is`/`has`/`can` for booleans.
+- **Do not rename** the script contract (`ctx`, hook names, `req` fields, metric names): it is frozen by `docs/adr/0001-script-contract.md`. Do not rename scenario fields either: saved scenarios and share links depend on them.
+- Older code still uses abbreviations (`*Cfg` in `types.ts`). Don't copy them. Rename only code you are already moving or rewriting, never as a separate repo-wide pass.
 
 ## Writing tests
 
