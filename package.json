@@ -19,7 +19,7 @@
   "dependencies": {
     "@codemirror/lang-javascript": "6.2.5",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
-    "@xyflow/react": "12.12.1",
+    "@xyflow/react": "13.0.3",
     "codemirror": "6.0.2",
     "dexie": "4.4.7",
     "js-yaml": "5.5.0",
